@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/SpectatorOrb.Core/SpectatorOrb.Core.csproj" />
+  <Project Path="src/SpectatorOrb.Mod/SpectatorOrb.Mod.csproj" />
+  <Project Path="tests/SpectatorOrb.Tests/SpectatorOrb.Tests.csproj" />
+</Solution>

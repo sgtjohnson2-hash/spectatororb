@@ -1,0 +1,14 @@
+{
+  "type": "code",
+  "modid": "spectatororb",
+  "name": "Spectator Orb",
+  "version": "0.1.0",
+  "description": "Turn into a glowing orb and fly around to watch the world without touching it. Built on vanilla spectator mode: /orb toggles it, sends you back where you started, and adds speed control, follow-cam on any creature or NPC, and jumps to the Holy Order's lands, ork clans and dragon lairs. Players without admin need the spectatororb privilege.",
+  "authors": [ "Bill" ],
+  "side": "Universal",
+  "requiredOnClient": true,
+  "requiredOnServer": true,
+  "dependencies": {
+    "game": "1.22.0"
+  }
+}
