@@ -19,7 +19,7 @@ namespace SpectatorOrb.Mod
     /// console so every vanilla hook (inventory swap, mode broadcast) runs exactly as for an admin's /gamemode.
     /// The mod adds: who may do it, coming back where you started, speed, follow, jumps, and the visible orb.
     /// </summary>
-    public class OrbServer
+    public partial class OrbServer
     {
         public const string Privilege = "spectatororb";
         public const string SaveKey = "spectatororb";
@@ -42,6 +42,8 @@ namespace SpectatorOrb.Mod
             sapi.Event.PlayerJoin += OnJoin;
             sapi.Event.PlayerDisconnect += p => { lastFollowed.Remove(p.PlayerUID); lastHurtMs.Remove(p.PlayerUID); };
             RegisterCommands();
+            channel.SetMessageHandler<OrbClickMsg>(OnClick);
+            sapi.Event.RegisterGameTickListener(OverlayTick, 500);
         }
 
         // ---------------------------------------------------------------- commands
@@ -50,7 +52,7 @@ namespace SpectatorOrb.Mod
         {
             var P = sapi.ChatCommands.Parsers;
             sapi.ChatCommands.Create("orb")
-                .WithDescription("Become (or stop being) a spectator orb. Subcommands: speed, follow, next, free, places, goto, show, hide")
+                .WithDescription("Become (or stop being) a spectator orb. Subcommands: speed, follow, next, free, places, goto, labels, map, show, hide")
                 .RequiresPrivilege(Vintagestory.API.Server.Privilege.chat)
                 .RequiresPlayer()
                 .HandleWith(a => Toggle(a.Caller.Player as IServerPlayer))
@@ -66,6 +68,10 @@ namespace SpectatorOrb.Mod
                 .BeginSubCommand("places").WithDescription("List places to jump to").HandleWith(a => Places(a.Caller.Player as IServerPlayer)).EndSubCommand()
                 .BeginSubCommand("goto").WithDescription("Jump to a place: its number, order, ork, lair, a name, or x z")
                     .WithArgs(P.All("place")).HandleWith(a => Goto(a.Caller.Player as IServerPlayer, a[0] as string)).EndSubCommand()
+                .BeginSubCommand("labels").WithDescription("Toggle the floating name/job labels over NPCs (or /orb labels on|off)")
+                    .WithArgs(P.OptionalWord("on|off")).HandleWith(a => Toggle(a.Caller.Player as IServerPlayer, a[0] as string, labels: true)).EndSubCommand()
+                .BeginSubCommand("map").WithDescription("Toggle the orb's markers on the world map (or /orb map on|off)")
+                    .WithArgs(P.OptionalWord("on|off")).HandleWith(a => Toggle(a.Caller.Player as IServerPlayer, a[0] as string, labels: false)).EndSubCommand()
                 .BeginSubCommand("show").WithDescription("Let others see your orb").HandleWith(a => SetVisible(a.Caller.Player as IServerPlayer, true)).EndSubCommand()
                 .BeginSubCommand("hide").WithDescription("Hide your orb from others").HandleWith(a => SetVisible(a.Caller.Player as IServerPlayer, false)).EndSubCommand();
         }
@@ -109,7 +115,7 @@ namespace SpectatorOrb.Mod
             AsConsole($"/player {p.PlayerName} movespeed {save.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             Mark(p, save);
             sapi.Logger.Audit("[spectatororb] {0} became the orb at {1}", p.PlayerName, pos.AsBlockPos);
-            return Ok("You are the orb. Fly with your normal keys (space/shift = up/down). /orb speed, /orb follow, /orb next, /orb places, /orb goto. /orb again to come back.");
+            return Ok("You are the orb. Fly with your normal keys: Space up, Ctrl down, hold Shift to go faster. /orb speed, /orb follow, /orb next, /orb places, /orb goto. /orb again to come back.");
         }
 
         TextCommandResult Exit(IServerPlayer p)
@@ -118,6 +124,7 @@ namespace SpectatorOrb.Mod
             if (save == null) return NotOrb();
             channel.SendPacket(new OrbFollowMsg { EntityId = 0 }, p);
             channel.SendPacket(new OrbStateMsg { Active = false }, p);
+            channel.SendPacket(new OverlayMsg { ShowMarkers = false, ShowLabels = false }, p);
             p.Entity.WatchedAttributes.RemoveAttribute(ActiveAttr);
             p.Entity.WatchedAttributes.RemoveAttribute(VisibleAttr);
 
@@ -146,7 +153,8 @@ namespace SpectatorOrb.Mod
             save.Speed = Watch.ClampSpeed(v, cfg.MaxSpeed);
             Store(p, save);
             AsConsole($"/player {p.PlayerName} movespeed {save.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-            return Ok($"Orb speed {save.Speed:0.##}.");
+            Mark(p, save);
+            return Ok($"Orb speed {save.Speed:0.##} (x{cfg.ShiftBoost:0.#} while holding Shift).");
         }
 
         TextCommandResult SetVisible(IServerPlayer p, bool on)
@@ -199,7 +207,7 @@ namespace SpectatorOrb.Mod
             lastFollowed[p.PlayerUID] = hit.Id;
             string label = Label(hit);
             channel.SendPacket(new OrbFollowMsg { EntityId = hit.Id, Height = cfg.FollowHeight, Name = label }, p);
-            return Ok($"Following {label}. F5 for an orbit view. Move (WASD) or /orb free to let go, /orb next for the next one.");
+            return Ok($"Following {label}. F5 for an orbit view, Space/Ctrl to raise or lower it. Move (WASD) or /orb free to let go, /orb next for the next one.");
         }
 
         static string Label(Candidate c)
@@ -283,52 +291,14 @@ namespace SpectatorOrb.Mod
             catch { return null; }
         }
 
-        /// <summary>
-        /// Order lands from holyorder's published territories, ork clans and dragon lairs from loaded entities'
-        /// attributes (wyrmbondClan/wyrmbondClanName, wyrmbondLair). No reference to either mod is needed.
-        /// </summary>
+        /// <summary>Jump targets: the shared map markers that are places (Order lands, clans, lairs), in that order.</summary>
         List<Place> BuildPlaces()
         {
             var places = new List<Place>();
-            if (sapi.ObjectCache.TryGetValue("holyorder.territories", out var t) && t is List<double[]> lands)
-            {
-                int n = 0;
-                foreach (var l in lands)
-                {
-                    if (l == null || l.Length < 2) continue;
-                    n++;
-                    places.Add(new Place { Name = n == 1 ? "Holy Order home" : $"Holy Order land {n}", Kind = "order", X = l[0], Z = l[1] });
-                }
-            }
-
-            var knights = new List<(string, double, double, double)>();
-            var clans = new List<(string, double, double, double)>();
-            var lairs = new List<Place>();
-            foreach (var e in sapi.World.LoadedEntities.Values)
-            {
-                if (e == null || !e.Alive) continue;
-                var w = e.WatchedAttributes;
-                int clan = w.GetInt("wyrmbondClan");
-                if (clan != 0)
-                {
-                    string cn = w.GetString("wyrmbondClanName");
-                    clans.Add((string.IsNullOrEmpty(cn) ? $"Ork clan #{clan}" : $"{cn} (ork clan)", e.Pos.X, e.Pos.Y, e.Pos.Z));
-                    continue;
-                }
-                if (w.GetTreeAttribute("wyrmbondLair") is ITreeAttribute lair)
-                {
-                    string dn = w.GetTreeAttribute("wyrmbondMind")?.GetString("name");
-                    lairs.Add(new Place { Name = (string.IsNullOrEmpty(dn) ? "A dragon" : dn) + "'s lair", Kind = "lair", X = lair.GetDouble("x", e.Pos.X), Y = lair.GetDouble("y", e.Pos.Y), Z = lair.GetDouble("z", e.Pos.Z), HasY = true });
-                    continue;
-                }
-                if (e.Code?.Domain == "holyorder") knights.Add(("Holy Order men", e.Pos.X, e.Pos.Y, e.Pos.Z));
-            }
-            if (!places.Any(p => p.Kind == "order"))
-                foreach (var c in Watch.Centers(knights))
-                    places.Add(new Place { Name = $"{c.Key} ({c.Count} loaded)", Kind = "order", X = c.X, Y = c.Y, Z = c.Z, HasY = true });
-            foreach (var c in Watch.Centers(clans))
-                places.Add(new Place { Name = $"{c.Key}, {c.Count} loaded", Kind = "clan", X = c.X, Y = c.Y, Z = c.Z, HasY = true });
-            places.AddRange(lairs);
+            foreach (string kind in new[] { "order", "clan", "lair" })
+                foreach (var m in SharedMarkers())
+                    if (m.Kind == kind)
+                        places.Add(new Place { Name = m.Name, Kind = kind, X = m.X, Y = m.Y, Z = m.Z, HasY = m.Y > 0 });
             return places;
         }
 
@@ -368,13 +338,7 @@ namespace SpectatorOrb.Mod
             var w = p.Entity.WatchedAttributes;
             w.SetBool(ActiveAttr, true);
             w.SetBool(VisibleAttr, save.Visible && cfg.ShowOrbToOthers);
-            channel.SendPacket(new OrbStateMsg { Active = true, Color = ParseColor(cfg.OrbColor), Size = cfg.OrbSize }, p);
-        }
-
-        public void Broadcast(IServerPlayer to)
-        {
-            // Lets a joining client know the server's orb look.
-            channel.SendPacket(new OrbStateMsg { Active = IsOrb(to), Color = ParseColor(cfg.OrbColor), Size = cfg.OrbSize }, to);
+            channel.SendPacket(new OrbStateMsg { Active = true, Color = ParseColor(cfg.OrbColor), Size = cfg.OrbSize, Speed = save.Speed, Boost = cfg.ShiftBoost }, p);
         }
 
         public static int ParseColor(string hex)

@@ -160,5 +160,7 @@ namespace SpectatorOrb.Core
         public float MoveSpeed = 1f;
         public bool Visible = true;
         public float Speed;
+        public bool Labels = true;
+        public bool Markers = true;
     }
 }

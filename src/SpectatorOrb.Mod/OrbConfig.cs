@@ -17,6 +17,8 @@ namespace SpectatorOrb.Mod
         /// <summary>Fly speed when you become the orb (vanilla move speed multiplier).</summary>
         public float DefaultSpeed = 2f;
         public float MaxSpeed = 12f;
+        /// <summary>Holding Shift as the orb multiplies your fly speed by this. Ctrl flies down instead of Shift.</summary>
+        public float ShiftBoost = 3f;
         /// <summary>Others see a glowing orb where a spectator is. Each spectator can still /orb hide.</summary>
         public bool ShowOrbToOthers = true;
         /// <summary>Orb colour as #RRGGBB.</summary>
@@ -30,6 +32,15 @@ namespace SpectatorOrb.Mod
         public double FollowJumpDistance = 48;
         /// <summary>Jumps to places put you this high above the ground.</summary>
         public double PlaceHeight = 20;
+
+        /// <summary>How often (seconds) the orb's map markers and NPC labels are refreshed.</summary>
+        public double OverlaySeconds = 2;
+        /// <summary>NPCs within this many blocks of the orb get a floating label (name and what they are doing).</summary>
+        public double LabelRange = 40;
+        /// <summary>At most this many labels at once, nearest first, so the screen stays readable.</summary>
+        public int LabelMax = 60;
+        /// <summary>Living Wild herds and shoals within this many blocks of the orb are shown on the map.</summary>
+        public double HerdRadius = 256;
 
         /// <summary>What the orb calls things, for "/orb follow ork" and "/orb next dragon". First matching kind wins.</summary>
         public Dictionary<string, string[]> Kinds;
@@ -52,11 +63,53 @@ namespace SpectatorOrb.Mod
     }
 
     [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
+    public class MarkerDto
+    {
+        /// <summary>order, clan, lair, herd, shoal, vendetta</summary>
+        public string Kind;
+        public string Name;
+        public double X, Y, Z;
+        /// <summary>Land radius in blocks (Order lands), else 0.</summary>
+        public float Radius;
+        /// <summary>Clicking follows this entity when it is set, else jumps to X/Z.</summary>
+        public long EntityId;
+    }
+
+    [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
+    public class LabelDto
+    {
+        public long EntityId;
+        public string Text;
+    }
+
+    /// <summary>Server -> orb client: what to draw on the map and above heads.</summary>
+    [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
+    public class OverlayMsg
+    {
+        public List<MarkerDto> Markers;
+        public List<LabelDto> Labels;
+        public bool ShowMarkers;
+        public bool ShowLabels;
+    }
+
+    /// <summary>Client -> server: a map marker was clicked.</summary>
+    [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
+    public class OrbClickMsg
+    {
+        public long EntityId;
+        public double X, Z;
+        public string Name;
+    }
+
+    [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
     public class OrbStateMsg
     {
         public bool Active;
         public int Color;
         public float Size;
+        /// <summary>Fly speed multiplier the orb holds while Shift is up.</summary>
+        public float Speed;
+        public float Boost;
     }
 
     [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]

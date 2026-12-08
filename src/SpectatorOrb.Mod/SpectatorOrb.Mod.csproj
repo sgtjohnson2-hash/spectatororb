@@ -13,7 +13,7 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>bin\$(Configuration)\Mods\spectatororb</OutputPath>
-    <ModVersion>0.1.0</ModVersion>
+    <ModVersion>0.2.1</ModVersion>
     <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">/opt/vsreal</VINTAGE_STORY>
     <VsLibDir Condition="Exists('$(VINTAGE_STORY)/Lib/Newtonsoft.Json.dll')">$(VINTAGE_STORY)/Lib</VsLibDir>
     <VsLibDir Condition="'$(VsLibDir)' == ''">$(VINTAGE_STORY)</VsLibDir>
@@ -35,6 +35,7 @@
     <Reference Include="VSSurvivalMod"><HintPath>$(VsModDir)/VSSurvivalMod.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="VSEssentials"><HintPath>$(VsModDir)/VSEssentials.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(VsLibDir)/Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="cairo-sharp"><HintPath>$(VsLibDir)/cairo-sharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="protobuf-net"><HintPath>$(VsLibDir)/protobuf-net.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 
