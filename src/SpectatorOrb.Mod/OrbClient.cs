@@ -11,9 +11,12 @@ namespace SpectatorOrb.Mod
     /// and runs the follow camera by putting your own invisible body just above the target's head every frame.
     /// First person then looks from there; vanilla's third person (F5) orbits that point with your mouse.
     /// </summary>
-    public class OrbClient : IRenderer
+    public partial class OrbClient : IRenderer
     {
         readonly ICoreClientAPI capi;
+        readonly IClientNetworkChannel channel;
+        public static OrbClient Current;
+        public bool Active => active;
         bool active;
         int color = 0xF5D58A;
         float size = 0.45f;
@@ -39,6 +42,10 @@ namespace SpectatorOrb.Mod
             channel.SetMessageHandler<OrbFollowMsg>(OnFollow);
             capi.Event.RegisterRenderer(this, EnumRenderStage.Before, "spectatororb");
             capi.Input.InWorldAction += OnAction;
+            this.channel = channel;
+            channel.SetMessageHandler<OverlayMsg>(OnOverlay);
+            Current = this;
+            capi.Event.RegisterRenderer(new OrbLabels(capi, this), EnumRenderStage.Ortho, "spectatororb-labels");
 
             core = new SimpleParticleProperties(1, 0, 0, new Vec3d(), new Vec3d(), new Vec3f(), new Vec3f(), 0.12f, 0f, 1f, 1f, EnumParticleModel.Quad)
             {
@@ -65,7 +72,7 @@ namespace SpectatorOrb.Mod
             if (msg.Speed > 0) speed = msg.Speed;
             if (msg.Boost > 0) boost = msg.Boost;
             ApplyLook();
-            if (!active) followId = 0;
+            if (!active) { followId = 0; Overlay = null; }
         }
 
         void ApplyLook()

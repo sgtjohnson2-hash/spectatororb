@@ -14,7 +14,9 @@ namespace SpectatorOrb.Mod
         {
             api.Network.RegisterChannel("spectatororb")
                 .RegisterMessageType<OrbStateMsg>()
-                .RegisterMessageType<OrbFollowMsg>();
+                .RegisterMessageType<OrbFollowMsg>()
+                .RegisterMessageType<OverlayMsg>()
+                .RegisterMessageType<OrbClickMsg>();
         }
 
         public override void StartServerSide(ICoreServerAPI sapi)
@@ -35,6 +37,7 @@ namespace SpectatorOrb.Mod
         public override void StartClientSide(ICoreClientAPI capi)
         {
             Client = new OrbClient(capi, capi.Network.GetChannel("spectatororb"));
+            capi.ModLoader.GetModSystem<Vintagestory.GameContent.WorldMapManager>()?.RegisterMapLayer<OrbMapLayer>("spectatororb", 0.95);
         }
     }
 }
