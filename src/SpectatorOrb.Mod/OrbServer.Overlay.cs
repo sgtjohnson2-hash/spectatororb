@@ -18,7 +18,7 @@ namespace SpectatorOrb.Mod
     ///   holyorder.job          Func&lt;long, string&gt; entity id -> what he is doing (if published)
     ///   wyrmbond.lairs         List&lt;double[]&gt; {x, y, z, dragonId}
     ///   wyrmbond.vendettas     List&lt;double[]&gt; {x, z, dragonId, phase, side}
-    ///   wyrmbond.clans         List&lt;object[]&gt; {name, x, y, z, members, clanId} (if published)
+    ///   wyrmbond.clans         List&lt;object[]&gt; {id, name, x, z, radius, population, standing, feud, bloodOwed, met, y}
     ///   wyrmbond.job           Func&lt;long, string&gt; (if published)
     ///   livingwild.near / livingwild.fish  (x, z, r) -> IEnumerable of object[] {"sp-type", x, y, z, count, id, name}
     /// plus entity attributes (wyrmbondClan, wyrmbondClanName, wyrmbondLair, wyrmbondMind) for whatever is loaded.
@@ -198,13 +198,27 @@ namespace SpectatorOrb.Mod
                 foreach (var row in rows)
                 {
                     if (row is not object[] a || a.Length < 4) continue;
-                    string name = a[0] as string ?? "Ork clan";
-                    int members = a.Length > 4 ? Convert.ToInt32(a[4]) : 0;
-                    list.Add(new MarkerDto
+                    if (a[1] is string wname)
                     {
-                        Kind = "clan", Name = members > 0 ? $"{name} ({members})" : name,
-                        X = Convert.ToDouble(a[1]), Y = Convert.ToDouble(a[2]), Z = Convert.ToDouble(a[3]),
-                    });
+                        // wyrmbond 0.5.19: {int id, string name, double x, double z, double radius, int population,
+                        //  double standing, bool feud, int bloodOwed, bool met, double y}
+                        int pop = a.Length > 5 ? Convert.ToInt32(a[5]) : 0;
+                        bool feud = a.Length > 7 && a[7] is bool f && f;
+                        string label = (string.IsNullOrEmpty(wname) ? "Ork clan" : wname) + (pop > 0 ? $" ({pop})" : "") + (feud ? ", at feud" : "");
+                        list.Add(new MarkerDto
+                        {
+                            Kind = "clan", Name = label,
+                            X = Convert.ToDouble(a[2]), Z = Convert.ToDouble(a[3]),
+                            Radius = a.Length > 4 ? (float)Convert.ToDouble(a[4]) : 0,
+                            Y = a.Length > 10 ? Convert.ToDouble(a[10]) : 0,
+                        });
+                    }
+                    else if (a[0] is string name)
+                    {
+                        // {name, x, y, z, members, clanId}
+                        int members = a.Length > 4 ? Convert.ToInt32(a[4]) : 0;
+                        list.Add(new MarkerDto { Kind = "clan", Name = members > 0 ? $"{name} ({members})" : name, X = Convert.ToDouble(a[1]), Y = Convert.ToDouble(a[2]), Z = Convert.ToDouble(a[3]) });
+                    }
                 }
             }
             catch (Exception e) { sapi.Logger.Warning("[spectatororb] reading wyrmbond.clans failed: {0}", e.Message); return null; }
