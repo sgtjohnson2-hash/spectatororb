@@ -109,7 +109,7 @@ namespace SpectatorOrb.Mod
             AsConsole($"/player {p.PlayerName} movespeed {save.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             Mark(p, save);
             sapi.Logger.Audit("[spectatororb] {0} became the orb at {1}", p.PlayerName, pos.AsBlockPos);
-            return Ok("You are the orb. Fly with your normal keys (space/shift = up/down). /orb speed, /orb follow, /orb next, /orb places, /orb goto. /orb again to come back.");
+            return Ok("You are the orb. Fly with your normal keys: Space up, Ctrl down, hold Shift to go faster. /orb speed, /orb follow, /orb next, /orb places, /orb goto. /orb again to come back.");
         }
 
         TextCommandResult Exit(IServerPlayer p)
@@ -146,7 +146,8 @@ namespace SpectatorOrb.Mod
             save.Speed = Watch.ClampSpeed(v, cfg.MaxSpeed);
             Store(p, save);
             AsConsole($"/player {p.PlayerName} movespeed {save.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-            return Ok($"Orb speed {save.Speed:0.##}.");
+            Mark(p, save);
+            return Ok($"Orb speed {save.Speed:0.##} (x{cfg.ShiftBoost:0.#} while holding Shift).");
         }
 
         TextCommandResult SetVisible(IServerPlayer p, bool on)
@@ -199,7 +200,7 @@ namespace SpectatorOrb.Mod
             lastFollowed[p.PlayerUID] = hit.Id;
             string label = Label(hit);
             channel.SendPacket(new OrbFollowMsg { EntityId = hit.Id, Height = cfg.FollowHeight, Name = label }, p);
-            return Ok($"Following {label}. F5 for an orbit view. Move (WASD) or /orb free to let go, /orb next for the next one.");
+            return Ok($"Following {label}. F5 for an orbit view, Space/Ctrl to raise or lower it. Move (WASD) or /orb free to let go, /orb next for the next one.");
         }
 
         static string Label(Candidate c)
@@ -368,13 +369,7 @@ namespace SpectatorOrb.Mod
             var w = p.Entity.WatchedAttributes;
             w.SetBool(ActiveAttr, true);
             w.SetBool(VisibleAttr, save.Visible && cfg.ShowOrbToOthers);
-            channel.SendPacket(new OrbStateMsg { Active = true, Color = ParseColor(cfg.OrbColor), Size = cfg.OrbSize }, p);
-        }
-
-        public void Broadcast(IServerPlayer to)
-        {
-            // Lets a joining client know the server's orb look.
-            channel.SendPacket(new OrbStateMsg { Active = IsOrb(to), Color = ParseColor(cfg.OrbColor), Size = cfg.OrbSize }, to);
+            channel.SendPacket(new OrbStateMsg { Active = true, Color = ParseColor(cfg.OrbColor), Size = cfg.OrbSize, Speed = save.Speed, Boost = cfg.ShiftBoost }, p);
         }
 
         public static int ParseColor(string hex)

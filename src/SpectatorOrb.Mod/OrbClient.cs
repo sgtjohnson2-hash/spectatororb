@@ -17,6 +17,8 @@ namespace SpectatorOrb.Mod
         bool active;
         int color = 0xF5D58A;
         float size = 0.45f;
+        float speed = 2f;
+        float boost = 3f;
 
         long followId;
         string followName;
@@ -36,6 +38,7 @@ namespace SpectatorOrb.Mod
             channel.SetMessageHandler<OrbStateMsg>(OnState);
             channel.SetMessageHandler<OrbFollowMsg>(OnFollow);
             capi.Event.RegisterRenderer(this, EnumRenderStage.Before, "spectatororb");
+            capi.Input.InWorldAction += OnAction;
 
             core = new SimpleParticleProperties(1, 0, 0, new Vec3d(), new Vec3d(), new Vec3f(), new Vec3f(), 0.12f, 0f, 1f, 1f, EnumParticleModel.Quad)
             {
@@ -59,6 +62,8 @@ namespace SpectatorOrb.Mod
             active = msg.Active;
             if (msg.Color != 0) color = msg.Color;
             if (msg.Size > 0) size = msg.Size;
+            if (msg.Speed > 0) speed = msg.Speed;
+            if (msg.Boost > 0) boost = msg.Boost;
             ApplyLook();
             if (!active) followId = 0;
         }
@@ -80,10 +85,17 @@ namespace SpectatorOrb.Mod
             missingFor = 0;
         }
 
+        /// <summary>As the orb, Shift is a speed boost, so vanilla's Shift-to-descend is blocked (Ctrl descends instead).</summary>
+        void OnAction(EnumEntityAction action, bool on, ref EnumHandling handled)
+        {
+            if (active && on && action == EnumEntityAction.Down) handled = EnumHandling.PreventDefault;
+        }
+
         public void OnRenderFrame(float dt, EnumRenderStage stage)
         {
             var me = capi.World.Player?.Entity;
             if (me == null) return;
+            if (active) Fly(me, dt);
             if (followId != 0) DoFollow(me, dt);
 
             sparkAccum += dt;
@@ -104,6 +116,25 @@ namespace SpectatorOrb.Mod
                 capi.World.SpawnParticles(halo);
             }
         }
+
+        /// <summary>
+        /// Shift held = speed x boost (the client owns its own movement, so setting the multiplier here is enough;
+        /// it is re-applied every frame because mode broadcasts from the server reset it). Ctrl = fly down at the
+        /// rate Space flies up.
+        /// </summary>
+        void Fly(EntityPlayer me, float dt)
+        {
+            var c = me.Controls;
+            bool shift = c.ShiftKey || c.Sneak;
+            float want = shift ? speed * boost : speed;
+            var wd = capi.World.Player.WorldData;
+            if (Math.Abs(wd.MoveSpeedMultiplier - want) > 0.001f) wd.MoveSpeedMultiplier = want;
+            if (followId == 0 && (c.CtrlKey || c.Sprint) && !c.Jump)
+                me.Pos.Y -= Math.Min(dt, 0.1f) * DescendRate * want;
+        }
+
+        /// <summary>Blocks per second per unit of speed when flying down with Ctrl (vanilla Space rises at roughly this).</summary>
+        const float DescendRate = 6f;
 
         void DoFollow(EntityPlayer me, float dt)
         {
@@ -127,9 +158,9 @@ namespace SpectatorOrb.Mod
                 return;
             }
             missingFor = 0;
-            // Space / shift raise and lower the view while following.
+            // Space / Ctrl raise and lower the view while following.
             if (c.Jump) followHeight = Math.Min(followHeight + dt * 4f, 30f);
-            if (c.Sneak) followHeight = Math.Max(followHeight - dt * 4f, -1f);
+            if (c.CtrlKey || c.Sprint) followHeight = Math.Max(followHeight - dt * 4f, -1f);
 
             var p = target.Pos;
             me.Pos.SetPos(p.X, p.Y + target.LocalEyePos.Y + followHeight - me.LocalEyePos.Y, p.Z);

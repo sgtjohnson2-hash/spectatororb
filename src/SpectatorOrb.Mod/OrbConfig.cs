@@ -17,6 +17,8 @@ namespace SpectatorOrb.Mod
         /// <summary>Fly speed when you become the orb (vanilla move speed multiplier).</summary>
         public float DefaultSpeed = 2f;
         public float MaxSpeed = 12f;
+        /// <summary>Holding Shift as the orb multiplies your fly speed by this. Ctrl flies down instead of Shift.</summary>
+        public float ShiftBoost = 3f;
         /// <summary>Others see a glowing orb where a spectator is. Each spectator can still /orb hide.</summary>
         public bool ShowOrbToOthers = true;
         /// <summary>Orb colour as #RRGGBB.</summary>
@@ -57,6 +59,9 @@ namespace SpectatorOrb.Mod
         public bool Active;
         public int Color;
         public float Size;
+        /// <summary>Fly speed multiplier the orb holds while Shift is up.</summary>
+        public float Speed;
+        public float Boost;
     }
 
     [ProtoContract(ImplicitFields = ImplicitFields.AllPublic)]
